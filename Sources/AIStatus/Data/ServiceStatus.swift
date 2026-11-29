@@ -166,9 +166,16 @@ enum DeepSeekStatusClient {
         guard parser.parse() else { throw FetchError.badResponse }
 
         var health = ServiceHealth(level: .ok, checkedAt: Date())
+        let settled = ["resolved", "postmortem", "completed", "closed"]
         for item in feed.items {
-            let status = match(#"Status:</strong>\s*([a-z_]+)"#, in: item.description) ?? ""
-            guard !["resolved", "postmortem", "completed"].contains(status) else { continue }
+            // 状态大小写不统一（"Resolved"、"In Progress"），规范成小写、空格换下划线再比较
+            let status = (match(#"(?i)Status:</strong>\s*([a-z_ ]+)"#, in: item.description) ?? "")
+                .lowercased()
+                .replacingOccurrences(of: " ", with: "_")
+            guard !settled.contains(status) else { continue }
+            // 没有 Status 行、且发布超过 3 天的历史事件，不当作当前故障
+            if status.isEmpty, let published = item.pubDate,
+               published < Date().addingTimeInterval(-3 * 24 * 60 * 60) { continue }
             // 我们只关心 API；没写组件的事件按标题判断
             let components = match(#"Affected components:</strong>\s*([^<]+)"#, in: item.description) ?? item.title
             guard components.localizedCaseInsensitiveContains("API") else { continue }
@@ -200,7 +207,14 @@ enum DeepSeekStatusClient {
     }
 
     private final class RSSItems: NSObject, XMLParserDelegate {
-        struct Item { var title = "", description = "" }
+        struct Item { var title = "", description = "", pubDate: Date? }
+        /// RFC 822，如 "Wed, 25 Nov 2026 09:10:00 +0800"
+        private static let pubDateFormatter: DateFormatter = {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
+            return formatter
+        }()
         var items: [Item] = []
         private var current: Item?
         private var text = ""
@@ -217,6 +231,7 @@ enum DeepSeekStatusClient {
             switch name {
             case "title": current?.title = text.trimmingCharacters(in: .whitespacesAndNewlines)
             case "description": current?.description = text
+            case "pubDate": current?.pubDate = Self.pubDateFormatter.date(from: text.trimmingCharacters(in: .whitespacesAndNewlines))
             case "item": if let current { items.append(current) }; current = nil
             default: break
             }
