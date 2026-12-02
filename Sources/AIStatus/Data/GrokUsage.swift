@@ -26,7 +26,13 @@ enum GrokUsageClient {
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw FetchError.badResponse }
         switch http.statusCode {
-        case 200: return try parse(data)
+        case 200:
+            var quota = try parse(data)
+            if let plan = await GrokPlanCache.shared.plan(token: creds.token) {
+                quota.plan = plan.name
+                quota.renewal = plan.renewal
+            }
+            return quota
         case 401, 403: throw FetchError.unauthorized(L("Grok 登录已过期，使用一次 Grok 后自动恢复"))
         case 429: throw FetchError.rateLimited(http)
         default: throw FetchError.http(http.statusCode)
@@ -76,6 +82,54 @@ enum GrokUsageClient {
         }
         return ProviderQuota(plan: nil, windows: [window], credits: nil, source: .live, asOf: Date(),
                              products: products.sorted { $0.usedPercent > $1.usedPercent })
+    }
+}
+
+extension GrokUsageClient {
+    struct Plan {
+        let name: String
+        let renewal: Renewal?
+    }
+
+    /// 订阅信息（Grok 在群里查到的只读接口）：dominantPlan 是当前主套餐，subscriptions 里同名那条带续费日。
+    /// 要带 User-Agent，不然会被 Cloudflare 拦下。接口不给价格，所以卡片上不写月费
+    static func fetchPlan(token: String) async -> Plan? {
+        var req = URLRequest(url: URL(string: "https://grok.com/rest/subscriptions")!, timeoutInterval: 15)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("xai-grok-cli", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let dominant = json["dominantPlan"] as? [String: Any]
+        else { return nil }
+        let key = dominant["plan"] as? String
+        let name = ((dominant["surfaceNames"] as? [String: Any])?["SURFACE_DISPLAY"] as? String)
+            ?? key.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        guard let name, !name.isEmpty else { return nil }
+        let subscriptions = json["subscriptions"] as? [[String: Any]] ?? []
+        let active = subscriptions.filter { ($0["status"] as? String)?.hasSuffix("ACTIVE") == true }
+        let sub = active.first { $0["plan"] as? String == key } ?? active.first { $0["billingPeriodEnd"] != nil }
+        let renewal = sub.flatMap { sub -> Renewal? in
+            guard let end = (sub["billingPeriodEnd"] as? String).flatMap(DateParsing.iso8601) else { return nil }
+            // 已取消但还在有效期内：cancelAtPeriodEnd 为 true，或者通过 Google 订阅的关了自动续费
+            let autoRenew = (sub["google"] as? [String: Any])?["autoRenewEnabled"] as? Bool
+            return Renewal(date: end, cancels: sub["cancelAtPeriodEnd"] as? Bool == true || autoRenew == false)
+        }
+        return Plan(name: name, renewal: renewal)
+    }
+}
+
+/// 套餐很少变，同一个令牌 6 小时只问一次；查询失败时沿用上一次的
+private actor GrokPlanCache {
+    static let shared = GrokPlanCache()
+    private var entry: (plan: GrokUsageClient.Plan?, at: Date)?
+
+    func plan(token: String) async -> GrokUsageClient.Plan? {
+        if let entry, Date().timeIntervalSince(entry.at) < 6 * 3600 { return entry.plan }
+        let fresh = await GrokUsageClient.fetchPlan(token: token)
+        entry = (fresh ?? entry?.plan, Date())
+        return entry?.plan
     }
 }
 
