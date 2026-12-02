@@ -18,27 +18,58 @@ enum CodexUsageClient {
     /// 联网失败时用本地日志兜底：返回兜底额度（来源标记为 .log）以及联网的错误
     static func fetch() async -> (quota: ProviderQuota?, liveError: Error?) {
         do {
-            return (try parse(try await fetchRaw()), nil)
+            var quota = try parse(try await fetchRaw())
+            quota.renewal = await SubscriptionCache.shared.renewal()
+            return (quota, nil)
         } catch {
             return (CodexLogReader.latestQuota(), error)
         }
     }
 
-    static func fetchRaw() async throws -> Data {
+    static func loadTokens() throws -> (accessToken: String, accountID: String?) {
         let authURL = home.appendingPathComponent("auth.json")
         guard let data = try? Data(contentsOf: authURL),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tokens = json["tokens"] as? [String: Any],
               let accessToken = tokens["access_token"] as? String
         else { throw FetchError.noCredentials(L("本机未登录 Codex，登录后自动显示")) }
+        return (accessToken, tokens["account_id"] as? String)
+    }
 
-        var req = URLRequest(url: endpoint, timeoutInterval: 15)
-        req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        if let accountID = tokens["account_id"] as? String {
+    static func request(_ url: URL) throws -> URLRequest {
+        let tokens = try loadTokens()
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
+        if let accountID = tokens.accountID {
             req.setValue(accountID, forHTTPHeaderField: "ChatGPT-Account-Id")
         }
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("codex_cli_rs", forHTTPHeaderField: "User-Agent")
+        return req
+    }
+
+    /// 订阅信息：下次续费（或到期）的日子、是否已取消、有没有预约换套餐。查不到就不显示
+    static func fetchRenewal() async -> Renewal? {
+        guard let accountID = try? loadTokens().accountID,
+              let url = URL(string: "https://chatgpt.com/backend-api/subscriptions?account_id=\(accountID)"),
+              let req = try? request(url),
+              let (data, response) = try? await URLSession.shared.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        let entitlement = json["entitlement"] as? [String: Any] ?? [:]
+        guard entitlement["has_active_subscription"] as? Bool ?? (json["is_active"] as? Bool ?? false) else { return nil }
+        let cancelsAt = (entitlement["cancels_at"] as? String).flatMap(DateParsing.iso8601)
+        let renewsAt = (entitlement["renews_at"] as? String).flatMap(DateParsing.iso8601)
+            ?? (json["active_until"] as? String).flatMap(DateParsing.iso8601)
+        guard let date = cancelsAt ?? renewsAt else { return nil }
+        let change = entitlement["scheduled_plan_change"] as? [String: Any]
+        return Renewal(date: date, cancels: cancelsAt != nil || json["will_renew"] as? Bool == false,
+                       nextPlan: (change?["plan_type"] as? String).map(planName))
+    }
+
+    static func fetchRaw() async throws -> Data {
+        let req = try request(endpoint)
         let (body, response) = try await URLSession.shared.data(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 {
@@ -102,6 +133,7 @@ enum CodexUsageClient {
         case "go": return "Go"
         case "plus": return "Plus"
         case "pro": return "Pro"
+        case "prolite", "pro_lite": return "Pro Lite"
         case "team": return "Team"
         case "business": return "Business"
         case "enterprise": return "Enterprise"
@@ -114,6 +146,20 @@ enum CodexUsageClient {
     /// 个人套餐的月费（美元）；团队、企业版按席位计费，Go 各地区定价不同，都不显示
     static func monthlyPrice(_ plan: String) -> Int? {
         ["Plus": 20, "Pro": 200][plan]
+    }
+}
+
+/// 订阅信息很少变，6 小时只问一次
+private actor SubscriptionCache {
+    static let shared = SubscriptionCache()
+    private var entry: (renewal: Renewal?, at: Date)?
+
+    func renewal() async -> Renewal? {
+        if let entry, Date().timeIntervalSince(entry.at) < 6 * 3600 { return entry.renewal }
+        let fresh = await CodexUsageClient.fetchRenewal()
+        // 查询失败时沿用上一次的
+        entry = (fresh ?? entry?.renewal, Date())
+        return entry?.renewal
     }
 }
 

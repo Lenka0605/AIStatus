@@ -252,7 +252,7 @@ struct ProviderCard: View {
     var body: some View {
         let health = state.currentHealth
         VStack(alignment: .leading, spacing: 13) {
-            ProviderHeader(info: info, badge: state.quota?.plan, detail: detail, health: health)
+            ProviderHeader(info: info, badge: state.quota?.plan, detail: detail, health: health, renewal: state.quota?.renewal)
 
             if let health, health.level > .ok {
                 ServiceNotice(health: health) { NSWorkspace.shared.open(info.status) }
@@ -327,6 +327,7 @@ struct ProviderHeader: View {
     let badge: String?
     let detail: String
     let health: ServiceHealth?
+    var renewal: Renewal? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -340,6 +341,9 @@ struct ProviderHeader: View {
                 }
                 Text(detail).font(.system(size: 11)).foregroundStyle(Theme.secondaryText)
                     .lineLimit(1).minimumScaleFactor(0.8)   // 英文、越南语比中文长，宁可缩小一点也不折行
+                if let renewal {
+                    RenewalLine(renewal: renewal)
+                }
             }
             Spacer(minLength: 4)
             HStack(spacing: 4) {
@@ -362,6 +366,35 @@ struct ProviderHeader: View {
         guard let health else { return L("服务状态：还没查到，点击打开官方状态页") }
         let text = health.level == .ok ? ServiceLevel.ok.title : health.summary ?? health.level.title
         return L("服务状态：\(text)，点击打开官方状态页")
+    }
+}
+
+/// 卡片名称下面的续费日：「12/7 续费 · 还有 5 天」「12/7 到期，不再续费」「12/7 续费后改为 Pro Lite」
+struct RenewalLine: View {
+    let renewal: Renewal
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: context.date),
+                                                       to: Calendar.current.startOfDay(for: renewal.date)).day ?? 0
+            let soon = days <= 3
+            Label(text(days: days, now: context.date), systemImage: renewal.cancels ? "calendar.badge.exclamationmark" : "calendar")
+                .font(.system(size: 10.5))
+                .foregroundStyle(soon && (renewal.cancels || renewal.nextPlan != nil) ? Palette.warn : Theme.tertiaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .help(renewal.estimated
+                      ? L("按订阅开始日每月推算，以实际账单为准")
+                      : L("来自账户的订阅信息"))
+        }
+    }
+
+    private func text(days: Int, now: Date) -> String {
+        let day = Fmt.day(renewal.date, now: now, weekday: false)
+        let left = days > 2 ? " · " + L("还有 \(days) 天") : ""
+        if renewal.cancels { return L("\(day) 到期，不再续费") + left }
+        if let next = renewal.nextPlan { return L("\(day) 续费后改为 \(next)") }
+        return (renewal.estimated ? L("约 \(day) 续费") : L("\(day) 续费")) + left
     }
 }
 

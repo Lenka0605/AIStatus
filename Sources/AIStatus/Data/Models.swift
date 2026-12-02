@@ -56,6 +56,32 @@ struct ProviderQuota: Equatable, Codable {
     var asOf: Date
     /// Grok：几个产品共用一份额度，各自用了多少
     var products: [ProductUsage]? = nil
+    /// 订阅什么时候续费（或到期）
+    var renewal: Renewal? = nil
+}
+
+/// 订阅的续费信息，显示在卡片名称下面
+struct Renewal: Codable, Equatable {
+    var date: Date
+    /// 接口不给续费日、按订阅开始日每月推算出来的（Claude）
+    var estimated = false
+    /// 已经取消，到这天就结束、不再续费
+    var cancels = false
+    /// 到这天要换成的套餐（比如预约了降级）
+    var nextPlan: String?
+
+    /// 从订阅开始的时间往后按月推，找到下一个还没到的日子
+    static func nextMonthly(from start: Date, after now: Date = Date()) -> Date? {
+        var date = start
+        var months = 0
+        let calendar = Calendar.current
+        while date <= now, months < 1200 {
+            months += 1
+            guard let next = calendar.date(byAdding: .month, value: months, to: start) else { return nil }
+            date = next
+        }
+        return date > now ? date : nil
+    }
 }
 
 struct ProviderState {

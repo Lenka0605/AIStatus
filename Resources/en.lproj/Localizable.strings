@@ -237,3 +237,10 @@
 "本机未登录 Antigravity，登录后自动显示" = "Not signed in to Antigravity on this Mac. Shows up after you sign in.";
 "填好 Key 和余额后点保存" = "Enter your keys and balances, then click Save";
 "这里的修改立即生效" = "Changes here take effect immediately";
+"%@ 到期，不再续费" = "Ends %@, won't renew";
+"%@ 续费" = "Renews %@";
+"%@ 续费后改为 %@" = "Switches to %2$@ on %1$@";
+"按订阅开始日每月推算，以实际账单为准" = "Estimated monthly from the subscription start date; your invoice is authoritative";
+"来自账户的订阅信息" = "From your account's subscription details";
+"约 %@ 续费" = "Renews ~%@";
+"还有 %lld 天" = "in %lld days";

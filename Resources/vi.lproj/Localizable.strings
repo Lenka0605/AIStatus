@@ -237,3 +237,10 @@
 "本机未登录 Antigravity，登录后自动显示" = "Chưa đăng nhập Antigravity trên máy này. Sẽ hiện sau khi đăng nhập.";
 "填好 Key 和余额后点保存" = "Nhập Key và số dư rồi nhấn Lưu";
 "这里的修改立即生效" = "Thay đổi ở đây có hiệu lực ngay";
+"%@ 到期，不再续费" = "Hết hạn %@, không gia hạn";
+"%@ 续费" = "Gia hạn %@";
+"%@ 续费后改为 %@" = "Chuyển sang %2$@ ngày %1$@";
+"按订阅开始日每月推算，以实际账单为准" = "Ước tính hằng tháng theo ngày bắt đầu đăng ký, hãy xem hóa đơn thực tế";
+"来自账户的订阅信息" = "Từ thông tin đăng ký của tài khoản";
+"约 %@ 续费" = "Gia hạn khoảng %@";
+"还有 %lld 天" = "còn %lld ngày";

@@ -122,7 +122,8 @@ enum DebugTools {
         func describe(_ name: String, _ state: ProviderState, _ tokens: TokenTotals) {
             print("== \(name)")
             if let q = state.quota {
-                print("  套餐: \(q.plan ?? "-")  来源: \(q.source == .live ? "实时" : "日志")  时间: \(q.asOf)")
+                if let r = q.renewal { print("  续费: \(Fmt.dayTime(r.date)) 推算=\(r.estimated) 取消=\(r.cancels) 改为=\(r.nextPlan ?? "-")") }
+            print("  套餐: \(q.plan ?? "-")  来源: \(q.source == .live ? "实时" : "日志")  时间: \(q.asOf)")
                 for w in q.windows {
                     print("  \(w.label): 已用 \(w.usedPercent)%  剩 \(Int(w.remainingPercent))%  \(Fmt.reset(w.resetsAt) ?? "-")")
                 }

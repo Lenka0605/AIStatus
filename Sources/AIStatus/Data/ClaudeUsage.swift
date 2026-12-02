@@ -15,13 +15,21 @@ enum ClaudeUsageClient {
     static func fetch() async throws -> ProviderQuota {
         let creds = try loadCredentials()
         let data = try await fetchRaw(creds)
-        let plan = await PlanCache.shared.plan(for: creds) ?? creds.plan.map { planName($0, tier: creds.tier) }
-        return try parse(data, plan: plan)
+        let info = await PlanCache.shared.info(for: creds)
+        var quota = try parse(data, plan: info?.plan ?? creds.plan.map { planName($0, tier: creds.tier) })
+        quota.renewal = info?.renewal
+        return quota
+    }
+
+    struct PlanInfo {
+        let plan: String
+        let renewal: Renewal?
     }
 
     /// 账户接口返回的当前套餐。凭证里的 subscriptionType 是登录时写下的，升级或降级后要重新登录才会变，
-    /// 所以以账户接口为准，拿不到再用凭证里的
-    static func fetchPlan(_ creds: Credentials) async -> String? {
+    /// 所以以账户接口为准，拿不到再用凭证里的。
+    /// 接口不给续费日，只给订阅开始时间（subscription_created_at），按月推算下一次续费
+    static func fetchPlan(_ creds: Credentials) async -> PlanInfo? {
         var req = URLRequest(url: profileEndpoint, timeoutInterval: 15)
         req.setValue("Bearer \(creds.accessToken)", forHTTPHeaderField: "Authorization")
         req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
@@ -33,11 +41,18 @@ enum ClaudeUsageClient {
               // claude_max / claude_pro / claude_team / claude_enterprise；其他类型（如 API 账户）不认
               let type = (org["organization_type"] as? String)?.lowercased(), type.hasPrefix("claude_")
         else { return nil }
+        let renewal: Renewal? = {
+            guard org["subscription_status"] as? String == "active",
+                  let start = (org["subscription_created_at"] as? String).flatMap(DateParsing.iso8601),
+                  let next = Renewal.nextMonthly(from: start)
+            else { return nil }
+            return Renewal(date: next, estimated: true)
+        }()
         // 套餐改名后（Max 20x → Ultra）接口直接给出显示名
-        if let name = org["plan_display_name"] as? String, !name.isEmpty { return name }
+        if let name = org["plan_display_name"] as? String, !name.isEmpty { return PlanInfo(plan: name, renewal: renewal) }
         let raw = String(type.dropFirst("claude_".count))
         guard ["max", "pro", "team", "enterprise"].contains(raw) else { return nil }
-        return planName(raw, tier: org["rate_limit_tier"] as? String)
+        return PlanInfo(plan: planName(raw, tier: org["rate_limit_tier"] as? String), renewal: renewal)
     }
 
     static func loadCredentials() throws -> Credentials {
@@ -154,13 +169,13 @@ enum ClaudeUsageClient {
 /// 套餐很少变，同一个登录凭证 6 小时内只问一次账户接口
 private actor PlanCache {
     static let shared = PlanCache()
-    private var entry: (token: String, plan: String, at: Date)?
+    private var entry: (token: String, info: ClaudeUsageClient.PlanInfo, at: Date)?
 
-    func plan(for creds: ClaudeUsageClient.Credentials) async -> String? {
+    func info(for creds: ClaudeUsageClient.Credentials) async -> ClaudeUsageClient.PlanInfo? {
         let cached = entry?.token == creds.accessToken ? entry : nil
-        if let cached, Date().timeIntervalSince(cached.at) < 6 * 3600 { return cached.plan }
-        guard let plan = await ClaudeUsageClient.fetchPlan(creds) else { return cached?.plan }
-        entry = (creds.accessToken, plan, Date())
-        return plan
+        if let cached, Date().timeIntervalSince(cached.at) < 6 * 3600 { return cached.info }
+        guard let info = await ClaudeUsageClient.fetchPlan(creds) else { return cached?.info }
+        entry = (creds.accessToken, info, Date())
+        return info
     }
 }
