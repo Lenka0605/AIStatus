@@ -208,7 +208,7 @@ struct ProviderInfo {
 
     static let gemini = ProviderInfo(
         name: "Gemini", product: "Antigravity", kind: .gemini, tint: Palette.gemini,
-        price: { _ in nil }, app: AppIcons.geminiApp,
+        price: GeminiUsageClient.monthlyPrice, app: AppIcons.geminiApp,
         web: URL(string: "https://gemini.google.com")!,
         usage: URL(string: "https://antigravity.google")!,
         status: URL(string: "https://status.cloud.google.com")!
@@ -335,8 +335,12 @@ struct ProviderHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(info.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+                        .fixedSize()
                     if let badge {
-                        PlanBadge(text: badge, tint: info.tint)
+                        // 「Google AI Pro」放不下，徽章里省掉前面的厂商名（卡片上已经写着 Gemini）
+                        PlanBadge(text: badge.hasPrefix("Google ") ? String(badge.dropFirst("Google ".count)) : badge, tint: info.tint)
+                            .lineLimit(1)
+                            .help(badge)
                     }
                 }
                 Text(detail).font(.system(size: 11)).foregroundStyle(Theme.secondaryText)
@@ -369,7 +373,7 @@ struct ProviderHeader: View {
     }
 }
 
-/// 卡片名称下面的续费日：「12/7 续费 · 还有 5 天」「12/7 到期，不再续费」「12/7 续费后改为 Pro Lite」
+/// 卡片名称下面的续费日：「12/7 续费 · 还有 5 天」「12/9 到期 · 还有 7 天」（已取消）「12/7 续费后改为 Pro Lite」
 struct RenewalLine: View {
     let renewal: Renewal
 
@@ -383,8 +387,8 @@ struct RenewalLine: View {
                 .foregroundStyle(soon && (renewal.cancels || renewal.nextPlan != nil) ? Palette.warn : Theme.tertiaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .help(renewal.estimated
-                      ? L("按订阅开始日每月推算，以实际账单为准")
+                .help(renewal.cancels ? L("已取消自动续费，到期后不再扣费")
+                      : renewal.estimated ? L("按订阅开始日每月推算，以实际账单为准")
                       : L("来自账户的订阅信息"))
         }
     }
@@ -392,7 +396,7 @@ struct RenewalLine: View {
     private func text(days: Int, now: Date) -> String {
         let day = Fmt.day(renewal.date, now: now, weekday: false)
         let left = days > 2 ? " · " + L("还有 \(days) 天") : ""
-        if renewal.cancels { return L("\(day) 到期，不再续费") + left }
+        if renewal.cancels { return L("\(day) 到期") + left }
         if let next = renewal.nextPlan { return L("\(day) 续费后改为 \(next)") }
         return (renewal.estimated ? L("约 \(day) 续费") : L("\(day) 续费")) + left
     }

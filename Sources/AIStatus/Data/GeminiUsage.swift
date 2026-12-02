@@ -18,7 +18,54 @@ enum GeminiUsageClient {
         let creditsOutput = try? await credits
         var quota = try parse(usageOutput)
         quota.credits = creditsOutput.flatMap(parseCredits)
+        quota.plan = await GeminiPlanCache.shared.plan(agy: agy)
         return quota
+    }
+
+    /// 订阅档位（如「Google AI Pro」）：/usage、/credits 都不带，只有交互界面的状态栏钩子拿得到（Gemini 在群里查到的）。
+    /// 做法：用 script 给 agy 一个伪终端启动它的界面，通过 --settings 临时挂一个状态栏命令（只对这一次生效，
+    /// 不改用户的 settings.json），把状态 JSON 写到临时文件，读到 plan_tier 就结束进程。不发消息，不耗额度。
+    /// 接口不返回续费日，所以 Gemini 卡片只有档位和月费
+    static func fetchPlanTier(_ agy: URL) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let out = FileManager.default.temporaryDirectory.appendingPathComponent("aistatus-agy-\(UUID().uuidString).json")
+                defer { try? FileManager.default.removeItem(at: out) }
+                let command = "cat > '\(out.path).tmp' && mv '\(out.path).tmp' '\(out.path)'"
+                let settings = ["statusLine": ["type": "command", "enabled": true, "command": command]]
+                guard let data = try? JSONSerialization.data(withJSONObject: settings),
+                      let json = String(data: data, encoding: .utf8) else { continuation.resume(returning: nil); return }
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
+                process.arguments = ["-q", "/dev/null", agy.path, "--log-file", "/dev/null", "--settings", json]
+                process.currentDirectoryURL = FileManager.default.temporaryDirectory
+                process.standardInput = FileHandle.nullDevice
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                guard (try? process.run()) != nil else { continuation.resume(returning: nil); return }
+                defer {
+                    if process.isRunning { process.terminate() }
+                    try? FileManager.default.removeItem(atPath: out.path + ".tmp")
+                }
+                // 刚启动时的状态可能还没有 plan_tier，等它出现，最多 15 秒
+                let deadline = Date().addingTimeInterval(15)
+                while Date() < deadline, process.isRunning {
+                    if let data = try? Data(contentsOf: out),
+                       let status = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let tier = status["plan_tier"] as? String, !tier.isEmpty {
+                        continuation.resume(returning: tier)
+                        return
+                    }
+                    Thread.sleep(forTimeInterval: 0.3)
+                }
+                continuation.resume(returning: nil)
+            }
+        }
+    }
+
+    /// 个人订阅的月费（美元）
+    static func monthlyPrice(_ plan: String) -> Int? {
+        ["Google AI Plus": 8, "Google AI Pro": 20, "Google AI Ultra": 250][plan]
     }
 
     /// agy 的安装位置：官方安装脚本放在 ~/.local/bin，也可能被装进 Homebrew 或 PATH 里
@@ -104,5 +151,18 @@ enum GeminiUsageClient {
             if cells.count >= 2, let value = Double(cells[1].replacingOccurrences(of: ",", with: "")), value > 0 { return value }
         }
         return nil
+    }
+}
+
+/// 档位很少变，而且查一次要启动 agy 的界面，6 小时只查一次；失败时沿用上一次的
+private actor GeminiPlanCache {
+    static let shared = GeminiPlanCache()
+    private var entry: (plan: String?, at: Date)?
+
+    func plan(agy: URL) async -> String? {
+        if let entry, Date().timeIntervalSince(entry.at) < 6 * 3600 { return entry.plan }
+        let fresh = await GeminiUsageClient.fetchPlanTier(agy)
+        entry = (fresh ?? entry?.plan, Date())
+        return entry?.plan
     }
 }
