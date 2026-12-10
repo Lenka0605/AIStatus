@@ -9,6 +9,10 @@ let package = Package(
             name: "AIStatus",
             path: "Sources/AIStatus",
             swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .testTarget(
+            name: "AIStatusTests",
+            dependencies: ["AIStatus"]
         )
     ]
 )

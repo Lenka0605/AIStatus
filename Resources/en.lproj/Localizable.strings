@@ -234,7 +234,8 @@
 "5 小时 %@" = "5-hour %@";
 "Claude 和 GPT" = "Claude & GPT";
 "本机未安装 Antigravity，安装并登录后自动显示" = "Antigravity isn't installed on this Mac. Shows up after you install it and sign in.";
-"本机未登录 Antigravity，登录后自动显示" = "Not signed in to Antigravity on this Mac. Shows up after you sign in.";
+"请在终端打开 Antigravity 登录，额度会自动恢复" = "Sign in to Antigravity in Terminal to resume quota updates.";
+"请将 Antigravity 更新到 %@ 或更新版本" = "Update Antigravity to %@ or later.";
 "填好 Key 和余额后点保存" = "Enter your keys and balances, then click Save";
 "这里的修改立即生效" = "Changes here take effect immediately";
 "%@ 续费" = "Renews %@";

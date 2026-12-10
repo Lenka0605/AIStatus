@@ -18,7 +18,7 @@ macOS 14 or later · Universal (Apple silicon and Intel)
 
 - **Quota at a glance**: rings and numbers on the menu bar icon show what's left of your Claude Code and Codex weekly quota
 - **Subscription quota**: weekly quota, per-model weekly quota (e.g. Fable), reset times, how much of the weekly quota you used today, and tokens used on this Mac today
-- **Gemini**: once Antigravity (`agy`) is installed and signed in, shows the weekly and 5-hour quota for Gemini models plus Google AI Credits
+- **Gemini**: shows weekly and 5-hour quotas after you sign in with Antigravity CLI (`agy` 1.5.22 or later). If the session expires, the last result stays visible until you sign in again in Terminal
 - **Grok**: once signed in with the Grok CLI, shows the weekly quota, reset time, and how much Grok Build (coding) and chat each used
 - **Codex**: Credits balance, plus the last and next announced "reset for everyone"
 - **DeepSeek**: account balance (top-up and bonus shown separately), with today's and this month's spending inferred from balance changes and a 7-day chart

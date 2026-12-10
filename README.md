@@ -18,7 +18,7 @@ macOS 14 或更新 · Apple 芯片和 Intel 芯片通用
 
 - **状态栏一眼看余量**：图标上的圆环和数字显示 Claude Code、Codex 本周还剩多少
 - **订阅额度**：本周额度、单个模型（如 Fable）的周额度、重置时间、今天用掉了多少周额度、本机今天用了多少 Token
-- **Gemini**：本机装了 Antigravity（`agy`）并登录后，显示 Gemini 模型的每周和 5 小时额度、Google AI Credits
+- **Gemini**：本机用 Antigravity CLI（`agy` 1.5.22 或更新版本）登录后，显示每周和 5 小时额度。登录失效时保留上次结果，在终端登录后恢复刷新
 - **Grok**：用 Grok CLI 登录后显示本周额度、重置时间，以及 Grok Build（写代码）和聊天各用了多少
 - **Codex**：Credits 余额，以及「全员重置」的上次时间和下次预告
 - **DeepSeek**：账户余额（充值、赠金分开显示），按余额变化推算今日、本月花费和近 7 天柱状图

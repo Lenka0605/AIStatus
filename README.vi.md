@@ -18,7 +18,7 @@ macOS 14 trở lên · Hỗ trợ cả chip Apple và Intel
 
 - **Xem hạn mức trong nháy mắt**: vòng tròn và con số trên biểu tượng thanh menu cho biết hạn mức tuần của Claude Code, Codex còn bao nhiêu
 - **Hạn mức gói đăng ký**: hạn mức tuần, hạn mức tuần riêng của từng mô hình (ví dụ Fable), thời gian đặt lại, phần hạn mức tuần đã dùng hôm nay và số token đã dùng trên máy này hôm nay
-- **Gemini**: sau khi cài và đăng nhập Antigravity (`agy`), hiện hạn mức tuần và 5 giờ của các mô hình Gemini cùng Google AI Credits
+- **Gemini**: hiện hạn mức tuần và 5 giờ sau khi bạn đăng nhập vào Antigravity CLI (`agy` 1.5.22 trở lên). Khi phiên đăng nhập hết hạn, kết quả gần nhất vẫn hiển thị cho đến khi bạn đăng nhập lại trong Terminal
 - **Grok**: sau khi đăng nhập Grok CLI, hiện hạn mức tuần, thời gian đặt lại và phần đã dùng của Grok Build (viết code) và chat
 - **Codex**: số Credits, thời điểm "đặt lại cho mọi người" lần trước và lần tới
 - **DeepSeek**: số dư tài khoản (tách riêng tiền nạp và tiền tặng), chi tiêu hôm nay, tháng này được suy ra từ thay đổi số dư, kèm biểu đồ 7 ngày
